@@ -58,6 +58,15 @@ class Api {
             const res = await fetch(`${this.baseUrl}${endpoint}`, {
                 ...this.options,
                 ...options,
+                // Double-submit cookie: отправляем CSRF-токен в заголовке
+                headers: {
+                    ...((this.options.headers as Record<string, string>) ??
+                        {}),
+                    ...((options.headers as Record<string, string>) ?? {}),
+                    ...(getCookie('csrfToken')
+                        ? { 'X-CSRF-Token': getCookie('csrfToken') as string }
+                        : {}),
+                },
             })
             return await this.handleResponse<T>(res)
         } catch (error) {
@@ -67,7 +76,7 @@ class Api {
 
     private refreshToken = () => {
         return this.request<UserResponseToken>('/auth/token', {
-            method: 'GET',
+            method: 'POST',
             credentials: 'include',
         })
     }
@@ -293,7 +302,7 @@ export class WebLarekAPI extends Api implements IWebLarekAPI {
 
     logoutUser = () => {
         return this.request<ServerResponse<unknown>>('/auth/logout', {
-            method: 'GET',
+            method: 'POST',
             credentials: 'include',
         })
     }
