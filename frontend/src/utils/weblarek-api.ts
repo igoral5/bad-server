@@ -63,8 +63,8 @@ class Api {
                     ...((this.options.headers as Record<string, string>) ??
                         {}),
                     ...((options.headers as Record<string, string>) ?? {}),
-                    ...(getCookie('csrfToken')
-                        ? { 'X-CSRF-Token': getCookie('csrfToken') as string }
+                    ...(getCookie('_csrf')
+                        ? { 'X-CSRF-Token': getCookie('_csrf') as string }
                         : {}),
                 },
             })

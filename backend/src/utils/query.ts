@@ -3,7 +3,7 @@ export function getPagination(
     page: unknown,
     limit: unknown,
     defaultLimit = 10,
-    maxLimit = 100
+    maxLimit = 10
 ) {
     const pageNumber = Number(page)
     const limitNumber = Number(limit)

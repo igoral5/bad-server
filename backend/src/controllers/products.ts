@@ -15,7 +15,8 @@ const getProducts = async (req: Request, res: Response, next: NextFunction) => {
         const { page, limit, skip } = getPagination(
             req.query.page,
             req.query.limit,
-            5
+            5,
+            20
         )
         const options = { skip, limit }
         const products = await Product.find({}, null, options)
