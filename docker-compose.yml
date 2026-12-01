@@ -11,12 +11,14 @@ services:
     image: mongo
     restart: always
     environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: example
+      # Значения по умолчанию сохранены для локального запуска, в деплое задаются окружением
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-example}
     volumes:
       - db:/data/db
     ports:
-      - 27018:27017
+      # Порт доступен только с этой машины (Compass работает), из сети — нет
+      - "127.0.0.1:27018:27017"
     networks:
       - internal
 
