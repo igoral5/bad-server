@@ -1,4 +1,4 @@
-https://github.com/igoral5/bad-server
+git@github.com:igoral5/bad-server.git
 # Проектная работа "WebLarek. Плохой сервер.", спринт 17
 
 ## Подготовка к работе
