@@ -2,6 +2,21 @@ import { unlink } from 'fs'
 import mongoose, { Document } from 'mongoose'
 import { join } from 'path'
 
+const publicDir = join(__dirname, '../public')
+
+// Удаляем файл только внутри директории public (защита от Path Traversal)
+function removeImage(fileName?: string) {
+    if (!fileName) {
+        return
+    }
+
+    const imagePath = join(publicDir, fileName)
+
+    if (imagePath.startsWith(publicDir)) {
+        unlink(imagePath, () => {})
+    }
+}
+
 export interface IFile {
     fileName: string
     originalName: string
@@ -54,18 +69,13 @@ cardsSchema.pre('findOneAndUpdate', async function deleteOldImage() {
     const updateImage = this.getUpdate().$set?.image
     const docToUpdate = await this.model.findOne(this.getQuery())
     if (updateImage && docToUpdate) {
-        unlink(
-            join(__dirname, `../public/${docToUpdate.image.fileName}`),
-            (err) => console.log(err)
-        )
+        removeImage(docToUpdate.image.fileName)
     }
 })
 
 // Можно лучше: удалять файл с изображением после удаление сущности
 cardsSchema.post('findOneAndDelete', async (doc: IProduct) => {
-    unlink(join(__dirname, `../public/${doc.image.fileName}`), (err) =>
-        console.log(err)
-    )
+    removeImage(doc.image?.fileName)
 })
 
 export default mongoose.model<IProduct>('product', cardsSchema)

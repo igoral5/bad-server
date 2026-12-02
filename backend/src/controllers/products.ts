@@ -7,25 +7,28 @@ import ConflictError from '../errors/conflict-error'
 import NotFoundError from '../errors/not-found-error'
 import Product from '../models/product'
 import movingFile from '../utils/movingFile'
+import { getPagination } from '../utils/query'
 
 // GET /product
 const getProducts = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { page = 1, limit = 5 } = req.query
-        const options = {
-            skip: (Number(page) - 1) * Number(limit),
-            limit: Number(limit),
-        }
+        const { page, limit, skip } = getPagination(
+            req.query.page,
+            req.query.limit,
+            5,
+            20
+        )
+        const options = { skip, limit }
         const products = await Product.find({}, null, options)
         const totalProducts = await Product.countDocuments({})
-        const totalPages = Math.ceil(totalProducts / Number(limit))
+        const totalPages = Math.ceil(totalProducts / limit)
         return res.send({
             items: products,
             pagination: {
                 totalProducts,
                 totalPages,
-                currentPage: Number(page),
-                pageSize: Number(limit),
+                currentPage: page,
+                pageSize: limit,
             },
         })
     } catch (err) {
@@ -81,7 +84,7 @@ const updateProduct = async (
 ) => {
     try {
         const { productId } = req.params
-        const { image } = req.body
+        const { title, image, category, description, price } = req.body
 
         // Переносим картинку из временной папки
         if (image) {
@@ -92,15 +95,17 @@ const updateProduct = async (
             )
         }
 
+        // Обновляем только разрешённые поля, не позволяем подменить документ
+        const updates: Record<string, unknown> = {}
+        if (title !== undefined) updates.title = title
+        if (image !== undefined) updates.image = image
+        if (category !== undefined) updates.category = category
+        if (description !== undefined) updates.description = description
+        if (price !== undefined) updates.price = price ?? null
+
         const product = await Product.findByIdAndUpdate(
             productId,
-            {
-                $set: {
-                    ...req.body,
-                    price: req.body.price ? req.body.price : null,
-                    image: req.body.image ? req.body.image : undefined,
-                },
-            },
+            { $set: updates },
             { runValidators: true, new: true }
         ).orFail(() => new NotFoundError('Нет товара по заданному id'))
         return res.send(product)

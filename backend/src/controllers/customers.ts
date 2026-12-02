@@ -3,6 +3,17 @@ import { FilterQuery } from 'mongoose'
 import NotFoundError from '../errors/not-found-error'
 import Order from '../models/order'
 import User, { IUser } from '../models/user'
+import escapeRegExp from '../utils/escapeRegExp'
+import { getPagination, getSort } from '../utils/query'
+import sanitizeText from '../utils/sanitize'
+
+const CUSTOMER_SORT_FIELDS = [
+    'createdAt',
+    'name',
+    'totalAmount',
+    'orderCount',
+    'lastOrderDate',
+]
 
 // TODO: Добавить guard admin
 // eslint-disable-next-line max-len
@@ -14,8 +25,6 @@ export const getCustomers = async (
 ) => {
     try {
         const {
-            page = 1,
-            limit = 10,
             sortField = 'createdAt',
             sortOrder = 'desc',
             registrationDateFrom,
@@ -29,17 +38,22 @@ export const getCustomers = async (
             search,
         } = req.query
 
+        const { page, limit, skip } = getPagination(
+            req.query.page,
+            req.query.limit
+        )
+
         const filters: FilterQuery<Partial<IUser>> = {}
 
-        if (registrationDateFrom) {
+        if (typeof registrationDateFrom === 'string' && registrationDateFrom) {
             filters.createdAt = {
                 ...filters.createdAt,
-                $gte: new Date(registrationDateFrom as string),
+                $gte: new Date(registrationDateFrom),
             }
         }
 
-        if (registrationDateTo) {
-            const endOfDay = new Date(registrationDateTo as string)
+        if (typeof registrationDateTo === 'string' && registrationDateTo) {
+            const endOfDay = new Date(registrationDateTo)
             endOfDay.setHours(23, 59, 59, 999)
             filters.createdAt = {
                 ...filters.createdAt,
@@ -47,15 +61,15 @@ export const getCustomers = async (
             }
         }
 
-        if (lastOrderDateFrom) {
+        if (typeof lastOrderDateFrom === 'string' && lastOrderDateFrom) {
             filters.lastOrderDate = {
                 ...filters.lastOrderDate,
-                $gte: new Date(lastOrderDateFrom as string),
+                $gte: new Date(lastOrderDateFrom),
             }
         }
 
-        if (lastOrderDateTo) {
-            const endOfDay = new Date(lastOrderDateTo as string)
+        if (typeof lastOrderDateTo === 'string' && lastOrderDateTo) {
+            const endOfDay = new Date(lastOrderDateTo)
             endOfDay.setHours(23, 59, 59, 999)
             filters.lastOrderDate = {
                 ...filters.lastOrderDate,
@@ -63,36 +77,37 @@ export const getCustomers = async (
             }
         }
 
-        if (totalAmountFrom) {
+        if (typeof totalAmountFrom === 'string' && totalAmountFrom) {
             filters.totalAmount = {
                 ...filters.totalAmount,
                 $gte: Number(totalAmountFrom),
             }
         }
 
-        if (totalAmountTo) {
+        if (typeof totalAmountTo === 'string' && totalAmountTo) {
             filters.totalAmount = {
                 ...filters.totalAmount,
                 $lte: Number(totalAmountTo),
             }
         }
 
-        if (orderCountFrom) {
+        if (typeof orderCountFrom === 'string' && orderCountFrom) {
             filters.orderCount = {
                 ...filters.orderCount,
                 $gte: Number(orderCountFrom),
             }
         }
 
-        if (orderCountTo) {
+        if (typeof orderCountTo === 'string' && orderCountTo) {
             filters.orderCount = {
                 ...filters.orderCount,
                 $lte: Number(orderCountTo),
             }
         }
 
-        if (search) {
-            const searchRegex = new RegExp(search as string, 'i')
+        if (typeof search === 'string' && search && search.length <= 100) {
+            // Экранируем спецсимволы: иначе возможны ReDoS и инъекция в regexp
+            const searchRegex = new RegExp(escapeRegExp(search), 'i')
             const orders = await Order.find(
                 {
                     $or: [{ deliveryAddress: searchRegex }],
@@ -108,17 +123,9 @@ export const getCustomers = async (
             ]
         }
 
-        const sort: { [key: string]: any } = {}
+        const sort = getSort(sortField, sortOrder, CUSTOMER_SORT_FIELDS)
 
-        if (sortField && sortOrder) {
-            sort[sortField as string] = sortOrder === 'desc' ? -1 : 1
-        }
-
-        const options = {
-            sort,
-            skip: (Number(page) - 1) * Number(limit),
-            limit: Number(limit),
-        }
+        const options = { sort, skip, limit }
 
         const users = await User.find(filters, null, options).populate([
             'orders',
@@ -137,15 +144,15 @@ export const getCustomers = async (
         ])
 
         const totalUsers = await User.countDocuments(filters)
-        const totalPages = Math.ceil(totalUsers / Number(limit))
+        const totalPages = Math.ceil(totalUsers / limit)
 
         res.status(200).json({
             customers: users,
             pagination: {
                 totalUsers,
                 totalPages,
-                currentPage: Number(page),
-                pageSize: Number(limit),
+                currentPage: page,
+                pageSize: limit,
             },
         })
     } catch (error) {
@@ -165,7 +172,14 @@ export const getCustomerById = async (
             'orders',
             'lastOrder',
         ])
-        res.status(200).json(user)
+        if (!user) {
+            return next(
+                new NotFoundError(
+                    'Пользователь по заданному id отсутствует в базе'
+                )
+            )
+        }
+        return res.status(200).json(user)
     } catch (error) {
         next(error)
     }
@@ -179,11 +193,24 @@ export const updateCustomer = async (
     next: NextFunction
 ) => {
     try {
+        // Обновляем только разрешённые поля: роли, пароль и токены менять нельзя
+        const { name, email, phone } = req.body as {
+            name?: string
+            email?: string
+            phone?: string
+        }
         const updatedUser = await User.findByIdAndUpdate(
             req.params.id,
-            req.body,
+            {
+                $set: {
+                    name: name ? sanitizeText(name) : undefined,
+                    email,
+                    phone,
+                },
+            },
             {
                 new: true,
+                runValidators: true,
             }
         )
             .orFail(
