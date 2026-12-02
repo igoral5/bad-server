@@ -39,6 +39,7 @@ services:
       - mongo
 
   server:
+    restart: always
     build:
       context: nginx
     ports:
